@@ -1,0 +1,21 @@
+{
+  "name": "microsoft-loop-mcp-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Read-only local MCP server for Microsoft Loop, for the microsoft-loop Kiro Power.",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "playwright-core": "1.66.0",
+    "turndown": "7.2.5",
+    "zod": "4.6.7"
+  }
+}

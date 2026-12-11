@@ -1,2 +1,103 @@
-# kiro-power-microsoft-loop
-Read-only Microsoft Loop integration for Kiro. Exposes a local MCP server with list_workspaces, list_pages, get_page (Markdown or HTML) and search so Loop docs can be pulled into Kiro while coding. Reuses your own Loop web session (no Azure app registration). Strictly read-only: it never creates, edits or deletes anything in Loop.
+# Microsoft Loop Power (read-only)
+
+Pull Microsoft Loop docs into Kiro. It runs a small local MCP server that
+reuses your own Loop web session, so there is no Azure app registration and no
+admin consent step.
+
+Inspired by [shayanline/msloop-mcp](https://github.com/shayanline/msloop-mcp),
+rewritten as a small plain-JS server in the same shape as the other powers.
+
+## What it can do
+
+**Strictly read-only.** Loop has no public content API and this power does not
+try to write to it.
+
+| Tool | What it does |
+|---|---|
+| `login` | Sign in to Loop. Silent when a saved session exists, otherwise a browser opens once. |
+| `status` | Show sign-in state and token validity. |
+| `logout` | Delete the saved tokens and browser session. |
+| `list_workspaces` | List your workspaces, including your personal one. |
+| `list_pages` | List the pages in a workspace. |
+| `get_page` | Read a page as Markdown (or raw HTML). |
+| `search` | Search your Loop files by keyword (Microsoft Graph). |
+
+## Prerequisites
+
+- Node.js 20+ (22+ recommended, see [corporate networks](#certificate-errors-corporate-networks))
+- Microsoft Edge (Windows default) or Chrome. Set `MS_LOOP_BROWSER=chrome` or `msedge` to force one.
+- A Microsoft 365 work or school account with Loop access
+
+## Setup
+
+```bash
+cd server
+npm install
+```
+
+Reconnect the `microsoft-loop` server in Kiro's MCP Servers panel, then ask
+Kiro to run the `login` tool. A browser window opens the first time. Sign in
+and leave it alone, it closes itself. Later logins are silent.
+
+If your MCP client times out while you sign in, the browser flow keeps going in
+the background. Run `status` afterwards to confirm.
+
+## How it works
+
+1. `login` opens `loop.cloud.microsoft` in a persistent browser profile and
+   reads the MSAL tokens the Loop web app stores in browser storage, using
+   Loop's own first-party client ID.
+2. Access tokens last about an hour. They are refreshed over plain HTTP with
+   the cached refresh token, no browser needed. If that fails, run `login`.
+3. Workspaces and pages come from Loop's internal Substrate API. Page content is
+   fetched by asking SharePoint to render the Fluid document to HTML, then
+   converted to Markdown.
+
+## Where data lives
+
+Tokens and the browser profile are stored outside the power folder, in
+`${PLUGIN_DATA}` when the host provides it, otherwise
+`~/.microsoft-loop-power/`. An update to the power does not wipe them, and
+nothing personal ships with the power.
+
+## Limits
+
+- Uses undocumented internal APIs. Microsoft can change them without notice.
+- Tables and interactive components (voting, mentions) may render approximately
+  in Markdown. Use `format: "html"` on `get_page` if you need the raw output.
+- Page content cannot be created or edited.
+- `search` returns file links and summaries, not page ids. Find the page id with
+  `list_pages`, then use `get_page`.
+
+## Troubleshooting
+
+### Certificate errors (corporate networks)
+
+If calls fail with `SELF_SIGNED_CERT_IN_CHAIN`, your network re-signs HTTPS
+traffic. The server merges the OS certificate store with Node's CAs on startup
+(Node 22+). On older Node set `NODE_OPTIONS=--use-system-ca` before launching
+Kiro. Do not use `NODE_TLS_REJECT_UNAUTHORIZED=0`.
+
+### Login cannot start the browser
+
+Close any Edge/Chrome window using the power's profile and retry. Make sure the
+browser named by `MS_LOOP_BROWSER` is installed.
+
+### Seeing the real error
+
+```bash
+cd server
+node src/index.js
+```
+
+A clean start prints `[microsoft-loop] read-only MCP server started`.
+
+## Security notes
+
+- Access is limited to what your account can already see in Loop.
+- Tokens are stored as plain JSON in your user profile (file mode `0600` where
+  the OS honours it, which Windows does not). Protect that folder like any
+  credential. `logout` deletes it.
+- This signs in as Microsoft's own Loop web client rather than a registered
+  app. Check that your organisation is fine with that before using it on a
+  managed tenant.

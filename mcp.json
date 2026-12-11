@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "microsoft-loop": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/server/src/index.js"
+      ]
+    }
+  }
+}
