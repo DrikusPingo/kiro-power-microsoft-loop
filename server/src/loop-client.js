@@ -56,8 +56,8 @@ async function sharePointText(host, url) {
     "X-HTTP-Method-Override: GET",
     "_post: 1",
     "",
+    // No CRLF after the end marker: SharePoint rejects it ("End part marker is not expected").
     `--${boundary}--`,
-    "",
   ].join("\r\n");
   const res = await request(url, {
     method: "POST",
