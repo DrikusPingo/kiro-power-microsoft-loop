@@ -102,6 +102,31 @@ function hostFromSiteUrl(siteUrl) {
 
 const turndown = new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced", bulletListMarker: "-" });
 
+// Embedded images are returned as MCP image content (viewable by the model) instead of
+// base64 text. turndown() is synchronous, so one shared collector per call is safe.
+const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+const DATA_URI = /^data:(image\/[a-z+.-]+);base64,(.+)$/is;
+let collected = null;
+turndown.addRule("embeddedImages", {
+  filter: (node) => collected !== null && node.nodeName === "IMG" && DATA_URI.test(node.getAttribute("src") ?? ""),
+  replacement: (_content, node) => {
+    const [, mimeType, data] = DATA_URI.exec(node.getAttribute("src"));
+    if (!IMAGE_TYPES.has(mimeType.toLowerCase())) return `[image: ${mimeType} not supported]`;
+    collected.push({ mimeType: mimeType.toLowerCase(), data: data.replace(/\s+/g, "") });
+    const alt = node.getAttribute("alt")?.trim();
+    return `[image ${collected.length}${alt ? `: ${alt}` : ""}]`;
+  },
+});
+
+function toMarkdown(html) {
+  collected = [];
+  try {
+    return { markdown: turndown.turndown(html).trim(), images: collected };
+  } finally {
+    collected = null;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Discovery: no single endpoint returns everything, so merge three by id.
 // ---------------------------------------------------------------------------
@@ -193,12 +218,10 @@ export async function getPage(pageId, format) {
     host,
     `https://${host}/_api/v2.0/drives/${driveId}/items/${itemId}/content?format=html&ump=1`
   );
-  return {
-    id: page.id,
-    title: page.title ?? "(untitled)",
-    workspaceId: page.workspace_id,
-    content: format === "html" ? html : turndown.turndown(html).trim(),
-  };
+  const meta = { id: page.id, title: page.title ?? "(untitled)", workspaceId: page.workspace_id };
+  if (format === "html") return { ...meta, content: html, images: [] };
+  const { markdown, images } = toMarkdown(html);
+  return { ...meta, imageCount: images.length, content: markdown, images };
 }
 
 export async function search(query, size) {

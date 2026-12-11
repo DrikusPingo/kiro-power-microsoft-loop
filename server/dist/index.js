@@ -55381,6 +55381,27 @@ function hostFromSiteUrl(siteUrl) {
   }
 }
 var turndown = new import_turndown.default({ headingStyle: "atx", codeBlockStyle: "fenced", bulletListMarker: "-" });
+var IMAGE_TYPES = /* @__PURE__ */ new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+var DATA_URI = /^data:(image\/[a-z+.-]+);base64,(.+)$/is;
+var collected = null;
+turndown.addRule("embeddedImages", {
+  filter: (node2) => collected !== null && node2.nodeName === "IMG" && DATA_URI.test(node2.getAttribute("src") ?? ""),
+  replacement: (_content, node2) => {
+    const [, mimeType, data] = DATA_URI.exec(node2.getAttribute("src"));
+    if (!IMAGE_TYPES.has(mimeType.toLowerCase())) return `[image: ${mimeType} not supported]`;
+    collected.push({ mimeType: mimeType.toLowerCase(), data: data.replace(/\s+/g, "") });
+    const alt = node2.getAttribute("alt")?.trim();
+    return `[image ${collected.length}${alt ? `: ${alt}` : ""}]`;
+  }
+});
+function toMarkdown(html) {
+  collected = [];
+  try {
+    return { markdown: turndown.turndown(html).trim(), images: collected };
+  } finally {
+    collected = null;
+  }
+}
 var DISCOVERY_ENDPOINTS = [
   `${LOOP_API}/workspaces?rs=en-us`,
   `${LOOP_API}/recent?top=30&settings=true&rs=en-us`,
@@ -55448,12 +55469,10 @@ async function getPage(pageId, format) {
     host,
     `https://${host}/_api/v2.0/drives/${driveId}/items/${itemId}/content?format=html&ump=1`
   );
-  return {
-    id: page.id,
-    title: page.title ?? "(untitled)",
-    workspaceId: page.workspace_id,
-    content: format === "html" ? html : turndown.turndown(html).trim()
-  };
+  const meta3 = { id: page.id, title: page.title ?? "(untitled)", workspaceId: page.workspace_id };
+  if (format === "html") return { ...meta3, content: html, images: [] };
+  const { markdown, images } = toMarkdown(html);
+  return { ...meta3, imageCount: images.length, content: markdown, images };
 }
 async function search(query, size) {
   const res = await jsonRequest(GRAPH, `${GRAPH}/v1.0/search/query`, {
@@ -55477,7 +55496,14 @@ async function search(query, size) {
 
 // src/index.js
 var server = new McpServer({ name: "microsoft-loop", version: "1.0.0" });
-var ok = (payload) => ({ content: [{ type: "text", text: JSON.stringify(payload, null, 2) }] });
+var IMAGES = /* @__PURE__ */ Symbol("images");
+var withImages = (payload, images) => ({ ...payload, [IMAGES]: images });
+var ok = (payload) => ({
+  content: [
+    { type: "text", text: JSON.stringify(payload, null, 2) },
+    ...(payload?.[IMAGES] ?? []).map(({ data, mimeType }) => ({ type: "image", data, mimeType }))
+  ]
+});
 var fail = (message) => ({ isError: true, content: [{ type: "text", text: message }] });
 function tool(name, title, description, inputSchema, handler) {
   server.registerTool(name, { title, description, inputSchema }, async (args) => {
@@ -55538,7 +55564,7 @@ tool(
 tool(
   "get_page",
   "Read a Loop page",
-  "Read a Loop page as Markdown (or raw HTML) by page id from list_pages. Pages are rich documents exported to HTML, so tables and interactive components may render approximately. Read-only.",
+  "Read a Loop page as Markdown (or raw HTML) by page id from list_pages. Pages are rich documents exported to HTML, so tables and interactive components may render approximately. In Markdown, embedded images are returned as image content after the text, in the order of their [image n] placeholders. Read-only.",
   {
     pageId: external_exports.string().min(1).describe("Page id from list_pages"),
     format: external_exports.enum(["markdown", "html"]).optional().describe("Output format (default markdown)")
@@ -55546,7 +55572,8 @@ tool(
   async ({ pageId, format }) => {
     const page = await getPage(pageId, format);
     if (!page) throw new Error(`No page found with id ${pageId}. Check list_pages.`);
-    return page;
+    const { images, ...rest } = page;
+    return withImages(rest, images);
   }
 );
 tool(

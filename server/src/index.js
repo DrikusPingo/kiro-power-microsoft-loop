@@ -17,7 +17,14 @@ import { listWorkspaces, listPages, getPage, search } from "./loop-client.js";
 
 const server = new McpServer({ name: "microsoft-loop", version: "1.0.0" });
 
-const ok = (payload) => ({ content: [{ type: "text", text: JSON.stringify(payload, null, 2) }] });
+const IMAGES = Symbol("images");
+const withImages = (payload, images) => ({ ...payload, [IMAGES]: images });
+const ok = (payload) => ({
+  content: [
+    { type: "text", text: JSON.stringify(payload, null, 2) },
+    ...(payload?.[IMAGES] ?? []).map(({ data, mimeType }) => ({ type: "image", data, mimeType })),
+  ],
+});
 const fail = (message) => ({ isError: true, content: [{ type: "text", text: message }] });
 
 /** Registers a tool whose errors surface as tool errors instead of crashing the server. */
@@ -84,7 +91,8 @@ tool(
   "get_page",
   "Read a Loop page",
   "Read a Loop page as Markdown (or raw HTML) by page id from list_pages. Pages are rich documents exported " +
-  "to HTML, so tables and interactive components may render approximately. Read-only.",
+  "to HTML, so tables and interactive components may render approximately. In Markdown, embedded images " +
+  "are returned as image content after the text, in the order of their [image n] placeholders. Read-only.",
   {
     pageId: z.string().min(1).describe("Page id from list_pages"),
     format: z.enum(["markdown", "html"]).optional().describe("Output format (default markdown)"),
@@ -92,7 +100,8 @@ tool(
   async ({ pageId, format }) => {
     const page = await getPage(pageId, format);
     if (!page) throw new Error(`No page found with id ${pageId}. Check list_pages.`);
-    return page;
+    const { images, ...rest } = page;
+    return withImages(rest, images);
   }
 );
 

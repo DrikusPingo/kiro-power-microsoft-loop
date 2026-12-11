@@ -69,6 +69,10 @@ there is the on-demand install; `logout` leaves it in place.
 - Uses undocumented internal APIs. Microsoft can change them without notice.
 - Tables and interactive components (voting, mentions) may render approximately
   in Markdown. Use `format: "html"` on `get_page` if you need the raw output.
+- In Markdown, embedded images (PNG, JPEG, GIF, WebP) are replaced by `[image n]`
+  placeholders and returned as image content after the text. Other image types
+  are left as a `[image: <type> not supported]` note. Linked (non-embedded)
+  images are not downloaded.
 - Page content cannot be created or edited.
 - `search` returns file links and summaries, not page ids. Find the page id with
   `list_pages`, then use `get_page`.
