@@ -62,7 +62,8 @@ Tokens and the browser profile are stored outside the power folder, in
 `${PLUGIN_DATA}` when the host provides it, otherwise
 `~/.microsoft-loop-power/`. An update to the power does not wipe them, and
 nothing personal ships with the power. The `playwright-core-<version>` folder
-there is the on-demand install; `logout` leaves it in place.
+there is the on-demand install; `logout` leaves it in place. `page-images/` holds
+images from pages you have read; `logout` deletes it.
 
 ## Limits
 
@@ -70,9 +71,12 @@ there is the on-demand install; `logout` leaves it in place.
 - Tables and interactive components (voting, mentions) may render approximately
   in Markdown. Use `format: "html"` on `get_page` if you need the raw output.
 - In Markdown, embedded images (PNG, JPEG, GIF, WebP) are replaced by `[image n]`
-  placeholders and returned as image content after the text. Other image types
-  are left as a `[image: <type> not supported]` note. Linked (non-embedded)
-  images are not downloaded.
+  placeholders and returned as image content after the text. They are also saved
+  to `page-images/<page item id>/` in the data folder and listed in `imageFiles`,
+  because some clients (including Kiro) do not pass image content to the agent.
+  Each read replaces that page's saved images. Other image types are left as a
+  `[image: <type> not supported]` note. Linked (non-embedded) images are not
+  downloaded.
 - Page content cannot be created or edited.
 - `search` returns file links and summaries, not page ids. Find the page id with
   `list_pages`, then use `get_page`.

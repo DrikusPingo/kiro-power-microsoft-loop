@@ -28,6 +28,7 @@ function resolveDataDir(env = process.env) {
 export const DATA_DIR = resolveDataDir();
 const TOKEN_PATH = join(DATA_DIR, "tokens.json");
 const PROFILE_DIR = join(DATA_DIR, "browser-profile");
+export const IMAGE_DIR = join(DATA_DIR, "page-images");
 
 // ---------------------------------------------------------------------------
 // Token extraction from MSAL browser storage
@@ -188,6 +189,7 @@ export function status() {
 export function logout() {
   rmSync(TOKEN_PATH, { force: true });
   rmSync(PROFILE_DIR, { recursive: true, force: true });
+  rmSync(IMAGE_DIR, { recursive: true, force: true });
 }
 
 /** Installs playwright-core ahead of the first login so login does not wait on the download. */

@@ -12,8 +12,11 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 
-import { login, logout, status, preparePlaywright } from "./auth.js";
-import { listWorkspaces, listPages, getPage, search } from "./loop-client.js";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { login, logout, status, preparePlaywright, IMAGE_DIR } from "./auth.js";
+import { listWorkspaces, listPages, getPage, search, itemIdFromPageId } from "./loop-client.js";
 
 const server = new McpServer({ name: "microsoft-loop", version: "1.0.0" });
 
@@ -25,6 +28,21 @@ const ok = (payload) => ({
     ...(payload?.[IMAGES] ?? []).map(({ data, mimeType }) => ({ type: "image", data, mimeType })),
   ],
 });
+// Some MCP clients drop image content, so images are also written to disk for the agent to open.
+const EXTENSIONS = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
+function saveImages(pageId, images) {
+  // The item id is unique per page and keeps the path short (full page ids are ~170 chars).
+  const dir = join(IMAGE_DIR, itemIdFromPageId(pageId).replace(/[^A-Za-z0-9_-]/g, "_"));
+  rmSync(dir, { recursive: true, force: true });
+  if (images.length === 0) return [];
+  mkdirSync(dir, { recursive: true });
+  return images.map(({ data, mimeType }, i) => {
+    const path = join(dir, `image-${i + 1}.${EXTENSIONS[mimeType]}`);
+    writeFileSync(path, Buffer.from(data, "base64"));
+    return { image: i + 1, path };
+  });
+}
+
 const fail = (message) => ({ isError: true, content: [{ type: "text", text: message }] });
 
 /** Registers a tool whose errors surface as tool errors instead of crashing the server. */
@@ -54,7 +72,7 @@ tool("status", "Loop sign-in status", "Show whether you are signed in to Loop an
 tool(
   "logout",
   "Sign out of Loop",
-  "Delete the saved Loop tokens and browser session from this machine.",
+  "Delete the saved Loop tokens, browser session and saved page images from this machine.",
   {},
   async () => {
     logout();
@@ -92,7 +110,8 @@ tool(
   "Read a Loop page",
   "Read a Loop page as Markdown (or raw HTML) by page id from list_pages. Pages are rich documents exported " +
   "to HTML, so tables and interactive components may render approximately. In Markdown, embedded images " +
-  "are returned as image content after the text, in the order of their [image n] placeholders. Read-only.",
+  "are returned as image content after the text, in the order of their [image n] placeholders, and saved " +
+  "locally; imageFiles lists each file path so the images can be opened if image content is not shown. Read-only.",
   {
     pageId: z.string().min(1).describe("Page id from list_pages"),
     format: z.enum(["markdown", "html"]).optional().describe("Output format (default markdown)"),
@@ -101,7 +120,7 @@ tool(
     const page = await getPage(pageId, format);
     if (!page) throw new Error(`No page found with id ${pageId}. Check list_pages.`);
     const { images, ...rest } = page;
-    return withImages(rest, images);
+    return withImages({ ...rest, imageFiles: saveImages(page.id, images) }, images);
   }
 );
 

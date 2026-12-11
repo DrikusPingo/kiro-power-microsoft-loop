@@ -25565,7 +25565,7 @@ var require_turndown_cjs = __commonJS({
         } else if (node2.nodeType === 1) {
           replacement = replacementForNode.call(self, node2);
         }
-        join3(output2, replacement);
+        join4(output2, replacement);
         return output2;
       }, []);
     }
@@ -25573,7 +25573,7 @@ var require_turndown_cjs = __commonJS({
       var self = this;
       this.rules.forEach(function(rule) {
         if (typeof rule.append === "function") {
-          join3(output2, rule.append(self.options));
+          join4(output2, rule.append(self.options));
         }
       });
       return output2.join("").replace(/^[\t\r\n]+/, "").replace(/[\t\r\n\s]+$/, "");
@@ -25585,7 +25585,7 @@ var require_turndown_cjs = __commonJS({
       if (whitespace.leading || whitespace.trailing) content = content.trim();
       return whitespace.leading + rule.replacement(content, node2, this.options) + whitespace.trailing;
     }
-    function join3(output2, replacement) {
+    function join4(output2, replacement) {
       var tail = output2.pop() || "";
       var s1 = trimTrailingNewlines(tail);
       var s2 = trimLeadingNewlines(replacement);
@@ -55015,6 +55015,10 @@ var StdioServerTransport = class {
   }
 };
 
+// src/index.js
+import { mkdirSync as mkdirSync3, rmSync as rmSync3, writeFileSync as writeFileSync2 } from "node:fs";
+import { join as join3 } from "node:path";
+
 // src/auth.js
 import { homedir } from "node:os";
 import { join as join2 } from "node:path";
@@ -55132,6 +55136,7 @@ function resolveDataDir(env = process.env) {
 var DATA_DIR = resolveDataDir();
 var TOKEN_PATH = join2(DATA_DIR, "tokens.json");
 var PROFILE_DIR = join2(DATA_DIR, "browser-profile");
+var IMAGE_DIR = join2(DATA_DIR, "page-images");
 function decodeJwt(token) {
   try {
     return JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
@@ -55252,6 +55257,7 @@ function status() {
 function logout() {
   rmSync2(TOKEN_PATH, { force: true });
   rmSync2(PROFILE_DIR, { recursive: true, force: true });
+  rmSync2(IMAGE_DIR, { recursive: true, force: true });
 }
 var preparePlaywright = () => loadPlaywright(DATA_DIR);
 function gatherStorage() {
@@ -55504,6 +55510,18 @@ var ok = (payload) => ({
     ...(payload?.[IMAGES] ?? []).map(({ data, mimeType }) => ({ type: "image", data, mimeType }))
   ]
 });
+var EXTENSIONS = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
+function saveImages(pageId, images) {
+  const dir = join3(IMAGE_DIR, itemIdFromPageId(pageId).replace(/[^A-Za-z0-9_-]/g, "_"));
+  rmSync3(dir, { recursive: true, force: true });
+  if (images.length === 0) return [];
+  mkdirSync3(dir, { recursive: true });
+  return images.map(({ data, mimeType }, i) => {
+    const path = join3(dir, `image-${i + 1}.${EXTENSIONS[mimeType]}`);
+    writeFileSync2(path, Buffer.from(data, "base64"));
+    return { image: i + 1, path };
+  });
+}
 var fail = (message) => ({ isError: true, content: [{ type: "text", text: message }] });
 function tool(name, title, description, inputSchema, handler) {
   server.registerTool(name, { title, description, inputSchema }, async (args) => {
@@ -55531,7 +55549,7 @@ tool(
 tool(
   "logout",
   "Sign out of Loop",
-  "Delete the saved Loop tokens and browser session from this machine.",
+  "Delete the saved Loop tokens, browser session and saved page images from this machine.",
   {},
   async () => {
     logout();
@@ -55564,7 +55582,7 @@ tool(
 tool(
   "get_page",
   "Read a Loop page",
-  "Read a Loop page as Markdown (or raw HTML) by page id from list_pages. Pages are rich documents exported to HTML, so tables and interactive components may render approximately. In Markdown, embedded images are returned as image content after the text, in the order of their [image n] placeholders. Read-only.",
+  "Read a Loop page as Markdown (or raw HTML) by page id from list_pages. Pages are rich documents exported to HTML, so tables and interactive components may render approximately. In Markdown, embedded images are returned as image content after the text, in the order of their [image n] placeholders, and saved locally; imageFiles lists each file path so the images can be opened if image content is not shown. Read-only.",
   {
     pageId: external_exports.string().min(1).describe("Page id from list_pages"),
     format: external_exports.enum(["markdown", "html"]).optional().describe("Output format (default markdown)")
@@ -55573,7 +55591,7 @@ tool(
     const page = await getPage(pageId, format);
     if (!page) throw new Error(`No page found with id ${pageId}. Check list_pages.`);
     const { images, ...rest } = page;
-    return withImages(rest, images);
+    return withImages({ ...rest, imageFiles: saveImages(page.id, images) }, images);
   }
 );
 tool(
