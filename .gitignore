@@ -81,6 +81,8 @@ out
 # Nuxt.js build / generate output
 .nuxt
 dist
+# The power runs the committed bundle.
+!server/dist/
 .output
 
 # NitroJS

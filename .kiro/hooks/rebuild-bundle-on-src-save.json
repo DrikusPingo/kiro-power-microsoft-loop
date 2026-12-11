@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Rebuild server bundle on src save",
+      "trigger": "PostFileSave",
+      "description": "Rebuilds server/dist/index.js when a server source file is saved, so the committed bundle stays in sync.",
+      "matcher": "server[\\\\/]src[\\\\/].*\\.js$",
+      "action": {
+        "type": "command",
+        "command": "cd server && npm run build"
+      }
+    }
+  ]
+}

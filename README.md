@@ -30,10 +30,13 @@ try to write to it.
 
 ## Setup
 
-```bash
-cd server
-npm install
-```
+Install the power from this repo. No `npm install` is needed: the server runs
+from the committed bundle at `server/dist/index.js`.
+
+The one exception is `playwright-core` (used only to open the sign-in browser),
+which cannot be bundled. On first start the server installs the pinned version
+into its data folder (see below) using the npm that ships with Node. It needs
+access to `registry.npmjs.org` once; later starts reuse the install.
 
 Reconnect the `microsoft-loop` server in Kiro's MCP Servers panel, then ask
 Kiro to run the `login` tool. A browser window opens the first time. Sign in
@@ -58,7 +61,8 @@ the background. Run `status` afterwards to confirm.
 Tokens and the browser profile are stored outside the power folder, in
 `${PLUGIN_DATA}` when the host provides it, otherwise
 `~/.microsoft-loop-power/`. An update to the power does not wipe them, and
-nothing personal ships with the power.
+nothing personal ships with the power. The `playwright-core-<version>` folder
+there is the on-demand install; `logout` leaves it in place.
 
 ## Limits
 
@@ -83,11 +87,17 @@ Kiro. Do not use `NODE_TLS_REJECT_UNAUTHORIZED=0`.
 Close any Edge/Chrome window using the power's profile and retry. Make sure the
 browser named by `MS_LOOP_BROWSER` is installed.
 
+### Login fails installing playwright-core
+
+The error includes npm's output. Usually the network blocks
+`registry.npmjs.org`, or npm needs your proxy settings (`npm config set proxy`).
+Fix that, then run `login` again; it retries the install.
+
 ### Seeing the real error
 
 ```bash
 cd server
-node src/index.js
+node dist/index.js
 ```
 
 A clean start prints `[microsoft-loop] read-only MCP server started`.
@@ -101,3 +111,14 @@ A clean start prints `[microsoft-loop] read-only MCP server started`.
 - This signs in as Microsoft's own Loop web client rather than a registered
   app. Check that your organisation is fine with that before using it on a
   managed tenant.
+
+## Development
+
+Edit `server/src`, then rebuild the bundle and commit `server/dist/index.js`
+with your change:
+
+```bash
+cd server
+npm install
+npm run build
+```

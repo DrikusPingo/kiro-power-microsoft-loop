@@ -3,10 +3,10 @@
 // browser storage. You sign in once in a real browser window; the access and
 // refresh tokens are then cached locally and refreshed over plain HTTP.
 
-import { chromium } from "playwright-core";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { loadPlaywright } from "./playwright-loader.js";
 
 export const SUBSTRATE = "https://substrate.office.com";
 export const GRAPH = "https://graph.microsoft.com";
@@ -141,7 +141,7 @@ async function refresh(resource) {
     const body = await res.json().catch(() => ({}));
     throw new Error(
       `Token refresh for ${resource} failed (HTTP ${res.status} ${body.error ?? ""}). ` +
-        "Run the login tool to sign in again."
+      "Run the login tool to sign in again."
     );
   }
   const data = await res.json();
@@ -184,9 +184,14 @@ export function status() {
   };
 }
 
+// Keeps the cached playwright-core install so the next login does not re-download it.
 export function logout() {
-  rmSync(DATA_DIR, { recursive: true, force: true });
+  rmSync(TOKEN_PATH, { force: true });
+  rmSync(PROFILE_DIR, { recursive: true, force: true });
 }
+
+/** Installs playwright-core ahead of the first login so login does not wait on the download. */
+export const preparePlaywright = () => loadPlaywright(DATA_DIR);
 
 // ---------------------------------------------------------------------------
 // Browser login
@@ -206,6 +211,7 @@ function gatherStorage() {
 }
 
 async function loginAttempt(headless, timeoutMs) {
+  const { chromium } = await loadPlaywright(DATA_DIR);
   const channel = process.env.MS_LOOP_BROWSER?.trim() || (process.platform === "win32" ? "msedge" : "chrome");
   const context = await chromium.launchPersistentContext(PROFILE_DIR, {
     channel,
@@ -214,7 +220,7 @@ async function loginAttempt(headless, timeoutMs) {
   });
   try {
     const page = context.pages()[0] ?? (await context.newPage());
-    await page.goto(LOOP_URL, { waitUntil: "domcontentloaded" }).catch(() => {});
+    await page.goto(LOOP_URL, { waitUntil: "domcontentloaded" }).catch(() => { });
 
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
@@ -228,7 +234,7 @@ async function loginAttempt(headless, timeoutMs) {
     }
     return null;
   } finally {
-    await context.close().catch(() => {});
+    await context.close().catch(() => { });
   }
 }
 

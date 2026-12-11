@@ -12,7 +12,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 
-import { login, logout, status } from "./auth.js";
+import { login, logout, status, preparePlaywright } from "./auth.js";
 import { listWorkspaces, listPages, getPage, search } from "./loop-client.js";
 
 const server = new McpServer({ name: "microsoft-loop", version: "1.0.0" });
@@ -35,7 +35,7 @@ tool(
   "login",
   "Sign in to Loop",
   "Sign in to Microsoft Loop. Silent when a saved browser session exists; otherwise a browser window opens " +
-    "and you sign in once (do not close it, it closes itself). Required before any other tool.",
+  "and you sign in once (do not close it, it closes itself). Required before any other tool.",
   {},
   async () => ({ signedInAs: await login() })
 );
@@ -84,7 +84,7 @@ tool(
   "get_page",
   "Read a Loop page",
   "Read a Loop page as Markdown (or raw HTML) by page id from list_pages. Pages are rich documents exported " +
-    "to HTML, so tables and interactive components may render approximately. Read-only.",
+  "to HTML, so tables and interactive components may render approximately. Read-only.",
   {
     pageId: z.string().min(1).describe("Page id from list_pages"),
     format: z.enum(["markdown", "html"]).optional().describe("Output format (default markdown)"),
@@ -112,3 +112,6 @@ tool(
 
 await server.connect(new StdioServerTransport());
 process.stderr.write("[microsoft-loop] read-only MCP server started\n");
+
+// Background warm-up; a failure here is retried (and reported) by the login tool.
+preparePlaywright().catch((err) => process.stderr.write(`[microsoft-loop] ${err.message}\n`));
