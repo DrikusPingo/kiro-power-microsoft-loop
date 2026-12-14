@@ -46,8 +46,26 @@ async function jsonRequest(resource, url, body) {
   return res.json();
 }
 
+// Hosts come from Microsoft's metadata, not user input, but are checked before a token is
+// requested or sent. MS_LOOP_SHAREPOINT_HOSTS can only narrow the default, never widen it.
+const SHAREPOINT_HOST = /^[a-z0-9-]+\.sharepoint\.com$/;
+const ALLOWED_HOSTS = (process.env.MS_LOOP_SHAREPOINT_HOSTS ?? "")
+  .split(",")
+  .map((h) => h.trim().toLowerCase())
+  .filter(Boolean);
+
+export function checkSharePointHost(host, allowed = ALLOWED_HOSTS) {
+  const h = String(host ?? "").toLowerCase();
+  if (!SHAREPOINT_HOST.test(h)) throw new Error(`Refusing to contact "${host}": not a *.sharepoint.com host.`);
+  if (allowed.length > 0 && !allowed.includes(h)) {
+    throw new Error(`Refusing to contact "${host}": not listed in MS_LOOP_SHAREPOINT_HOSTS.`);
+  }
+  return h;
+}
+
 /** SharePoint Fluid endpoints take the bearer token inside a multipart POST that is overridden to a GET. */
 async function sharePointText(host, url) {
+  checkSharePointHost(host);
   const boundary = randomUUID();
   const token = await getToken(`https://${host}`);
   const body = [
@@ -145,6 +163,8 @@ async function fetchAllPages(startUrl) {
     results.push(data);
     const next = data.next_page_link;
     url = !next ? null : /^https?:\/\//i.test(next) ? next : next.startsWith("/") ? `${SUBSTRATE}${next}` : `${LOOP_API}/${next}`;
+    // The Substrate token is attached to every page request, so never follow a link off Substrate.
+    if (url && new URL(url).origin !== SUBSTRATE) throw new Error(`Refusing to follow pagination link to ${new URL(url).origin}.`);
   }
   return results;
 }
@@ -216,7 +236,7 @@ export async function getPage(pageId, format) {
 
   const html = await sharePointText(
     host,
-    `https://${host}/_api/v2.0/drives/${driveId}/items/${itemId}/content?format=html&ump=1`
+    `https://${host}/_api/v2.0/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}/content?format=html&ump=1`
   );
   const meta = { id: page.id, title: page.title ?? "(untitled)", workspaceId: page.workspace_id };
   if (format === "html") return { ...meta, content: html, images: [] };

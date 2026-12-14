@@ -113,6 +113,14 @@ A clean start prints `[microsoft-loop] read-only MCP server started`.
 ## Security notes
 
 - Access is limited to what your account can already see in Loop.
+- No tool takes a URL. Page content is fetched from the SharePoint host named in
+  Loop's own metadata, and only if it is a `*.sharepoint.com` host. Pagination
+  links are only followed on `substrate.office.com`. Anything else is refused
+  before a token is requested or sent.
+- To lock page reads to your organisation's SharePoint, set
+  `MS_LOOP_SHAREPOINT_HOSTS` to a comma-separated list of hosts before starting
+  Kiro, for example `contoso.sharepoint.com,contoso-my.sharepoint.com`. It can
+  only narrow the default, not widen it.
 - Tokens are stored as plain JSON in your user profile (file mode `0600` where
   the OS honours it, which Windows does not). Protect that folder like any
   credential. `logout` deletes it.

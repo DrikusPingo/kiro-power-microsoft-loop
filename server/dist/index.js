@@ -55343,7 +55343,18 @@ async function jsonRequest(resource, url2, body) {
   if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}: ${(await res.text()).slice(0, 300)}`);
   return res.json();
 }
+var SHAREPOINT_HOST = /^[a-z0-9-]+\.sharepoint\.com$/;
+var ALLOWED_HOSTS = (process.env.MS_LOOP_SHAREPOINT_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean);
+function checkSharePointHost(host, allowed = ALLOWED_HOSTS) {
+  const h = String(host ?? "").toLowerCase();
+  if (!SHAREPOINT_HOST.test(h)) throw new Error(`Refusing to contact "${host}": not a *.sharepoint.com host.`);
+  if (allowed.length > 0 && !allowed.includes(h)) {
+    throw new Error(`Refusing to contact "${host}": not listed in MS_LOOP_SHAREPOINT_HOSTS.`);
+  }
+  return h;
+}
 async function sharePointText(host, url2) {
+  checkSharePointHost(host);
   const boundary = randomUUID();
   const token = await getToken(`https://${host}`);
   const body = [
@@ -55421,6 +55432,7 @@ async function fetchAllPages(startUrl) {
     results.push(data);
     const next = data.next_page_link;
     url2 = !next ? null : /^https?:\/\//i.test(next) ? next : next.startsWith("/") ? `${SUBSTRATE}${next}` : `${LOOP_API}/${next}`;
+    if (url2 && new URL(url2).origin !== SUBSTRATE) throw new Error(`Refusing to follow pagination link to ${new URL(url2).origin}.`);
   }
   return results;
 }
@@ -55473,7 +55485,7 @@ async function getPage(pageId, format) {
   }
   const html = await sharePointText(
     host,
-    `https://${host}/_api/v2.0/drives/${driveId}/items/${itemId}/content?format=html&ump=1`
+    `https://${host}/_api/v2.0/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}/content?format=html&ump=1`
   );
   const meta3 = { id: page.id, title: page.title ?? "(untitled)", workspaceId: page.workspace_id };
   if (format === "html") return { ...meta3, content: html, images: [] };
